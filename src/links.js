@@ -8,7 +8,7 @@ export function normalizeMeetLink(link) {
   let u;
   try { u = new URL(link.trim()); } catch (e) { return link; }
   if (u.protocol !== 'https:' || u.hostname.toLowerCase() !== 'meet.gifos.app') return link;
-  const m = /^\/+([A-Za-z0-9-]{1,64})(?:\/([a-fA-F0-9]{16,64}))?\/?$/.exec(u.pathname);
+  const m = /^\/+([^\/]+)(?:\/([a-fA-F0-9]{16,64}))?\/?$/.exec(u.pathname);   // the room-name rule is the site's (js/core/link.js): the name rides percent-encoded as it came; the page checks it
   const out = new URL('https://gifos.app/meet');
   out.search = u.search;
   const h = u.hash.replace(/^#/, '');
