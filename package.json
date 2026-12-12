@@ -47,7 +47,7 @@
   "homepage": "https://github.com/nwcnwc/gifos-meet-mcp#readme",
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.1",
-    "gifos-mcp-core": "https://codeload.github.com/nwcnwc/gifos-mcp-core/tar.gz/90df6faf48a7f69494513a9e127505ed02526f5b",
+    "gifos-mcp-core": "https://codeload.github.com/nwcnwc/gifos-mcp-core/tar.gz/8fdb66c52d00e1eaa83b19db39838e72ccfb8bcd",
     "zod": "3.25.76"
   },
   "devDependencies": {
