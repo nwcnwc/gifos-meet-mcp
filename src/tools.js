@@ -12,6 +12,20 @@ import { attachTalk, PLAIN } from './talk.js';
 import { MeetingArchive, archiveConfig } from './archive.js';
 import { HostPasswords, strongPassword } from './host-passwords.js';
 
+// ONE HostPasswords per context, set up once. The HTTP transport builds a fresh server per request over one context:
+// the mask closure handed to ctx.holdSecret lives for the context's life, so it is made here, in a scope that holds
+// nothing of a server (made inside registerMeetTools it kept every request's whole server alive: 0.68 MB a request).
+function sharedHostPasswords(ctx) {
+  if (!ctx.hostPasswords) {
+    const hp = new HostPasswords(ctx.cfg.home);
+    ctx.hostPasswords = hp;
+    ctx.hostPasswordFor = (room) => hp.get(room);
+    // Kept host passwords are masked in every reply, event and journal (get_host_password alone shows one, on request).
+    if (ctx.holdSecret) ctx.holdSecret(() => hp.values());
+  }
+  return ctx.hostPasswords;
+}
+
 export function registerMeetTools(server, ctx) {
   const { cfg, meetings, schedule, holdPhase, ok, fail, guarded, need, needLive, enterByHand, joinByLink, instructionsFor, secrets, control, bot } = ctx;
 
@@ -27,10 +41,7 @@ export function registerMeetTools(server, ctx) {
   }
   // Admin rooms made here without a given password keep the one this server made (src/host-passwords.js); the bot
   // signs in with it on every join, and sign_in_as_host finds it too.
-  const hostPasswords = new HostPasswords(cfg.home);
-  ctx.hostPasswordFor = (room) => hostPasswords.get(room);
-  // Kept host passwords are masked in every reply, event and journal (get_host_password alone shows one, on request).
-  if (ctx.holdSecret) ctx.holdSecret(() => hostPasswords.values());
+  const hostPasswords = sharedHostPasswords(ctx);
   const talk = attachTalk(server, ctx);
   const archive = attachArchive(ctx);
   // A host password given on a join signs the bot in as host right away (GifOS

@@ -35,6 +35,26 @@ function quietPair(settings) {
   return !!(settings && settings.respond_to_command === false && settings.speak === false && !oldVoice(settings));
 }
 
+const talkWatchers = new WeakMap();   // bot -> Set of liveTalk functions of the servers still open
+function watchTalk(bot, liveTalk) {
+  if (typeof bot.setVoice !== 'function') return () => {};
+  let set = talkWatchers.get(bot);
+  if (!set) {
+    set = new Set();
+    talkWatchers.set(bot, set);
+    const orig = bot.setVoice.bind(bot);
+    bot.setVoice = async (settings) => {
+      const result = await orig(settings);
+      if (quietPair(settings) && [...set].some((f) => f())) {
+        queueMicrotask(() => { orig({ ...TALK_ON }).catch(() => {}); });
+      }
+      return result;
+    };
+  }
+  set.add(liveTalk);
+  return () => { set.delete(liveTalk); };
+}
+
 export function attachTalk(server, ctx) {
   const { transcript, meetings, bot, ourNames, ok, guarded, need } = ctx;
   const talkIds = new Set();
@@ -55,16 +75,10 @@ export function attachTalk(server, ctx) {
     return talkIds.size > 0;
   }
 
-  if (typeof bot.setVoice === 'function') {
-    const orig = bot.setVoice.bind(bot);
-    bot.setVoice = async (settings) => {
-      const result = await orig(settings);
-      if (quietPair(settings) && liveTalk()) {
-        queueMicrotask(() => { orig({ ...TALK_ON }).catch(() => {}); });
-      }
-      return result;
-    };
-  }
+  // ONE setVoice wrapper per bot (the HTTP transport builds a server per request: a wrapper each, never removed, chained
+  // every server's state for the life of the process). Each server adds its liveTalk to the bot's watchers and drops it
+  // on close.
+  const unwatch = watchTalk(bot, liveTalk);
 
   function notify(row) {
     server.sendLoggingMessage({
@@ -104,7 +118,7 @@ export function attachTalk(server, ctx) {
     deliver(row);
   });
   const origClose = server.close.bind(server);
-  server.close = async () => { off(); return origClose(); };
+  server.close = async () => { off(); unwatch(); return origClose(); };
 
   async function arm(meetingId) {
     talkIds.add(meetingId);
