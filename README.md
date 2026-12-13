@@ -420,9 +420,12 @@ two or more computers, with a different `rank` on each. Name each one as you lik
 "Welcome Bot 1" and "Welcome Bot 2"). A sibling is known by its key, never by its name: the room's page lets a seat hold
 the room only after verifying its signed orders against the room's one holder key, so another holding seat beside the
 bot holds the same key. A visitor who calls themselves "Welcome Bot 1" is a visitor (and is greeted). All siblings
-hold the room at once. With a subscription file, the one holding its meeting ticket leads (greets, answers people); when its seat
-is gone, the next one takes the ticket back before the hold can lapse, rank 0 first. With a pass (the staff pass),
-every sibling in the room keeps a ticket; the lowest rank present leads, and the next leads as soon as its seat goes. With a room nobody holds, rank N waits N minutes
+hold the room at once, and the one that holds the meeting's ticket leads (greets, answers people), whatever its rank.
+Each sibling's signed host statement says whether it holds the ticket, so the others see who leads: a sibling that
+does not hold never takes the ticket from one that does (a restarted or updated copy comes back as co-host and the lead
+stays where it is). When the lead's seat is gone, or nobody holds, the next one takes the ticket before the hold can
+lapse, rank 0 first (about 15 s, plus 20 s per rank). If two ever hold at once, the older hold leads. On a GifOS
+release whose page does not yet say who holds, the earlier rule applies (the lowest rank present leads). With a room nobody holds, rank N waits N minutes
 before taking it, so siblings never race.
 
 **Talking with people.** `handler` names a module that exports `onMessage(message, room)`. The lead bot calls it for
