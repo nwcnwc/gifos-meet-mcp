@@ -52,8 +52,11 @@ their seat links to the booth's, a few seconds after they arrive.
 What keeps it on air:
 - `channel.mjs` exits when the booth reports it stopped, or nothing went out for 3 minutes; systemd starts it again
   (`Restart=always`), and the new run starts the same video at the second the last one reached.
-- `watchdog.sh` (every minute) restarts it when `state/health.json` is over 2 minutes old, when the computer has
-  under 600 MB of memory free, or when the browser profile grows past 600 MB (it clears the cache first).
+- `watchdog.sh` (every minute) restarts it when `state/health.json` is over 2 minutes old, when the channel's own
+  processes (node, the MCP server, the browser) use more than the unit's `MemoryMax=` (or its `MemoryHigh=` while the
+  computer has under 600 MB available), or when the browser profile grows past 600 MB (it clears the cache first).
+  A computer short of memory because of other work is left to the kernel: restarting a channel that has not grown
+  would only cut every viewer's picture.
 - The booth itself reloads its page for stuck video, a lost page or a new GifOS release (above).
 
 Files in `state/`: `health.json` (every 10 s: host, relay, on air, the video and second, the gifos.tv listing,
