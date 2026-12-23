@@ -291,8 +291,10 @@ export function registerMeetTools(server, ctx) {
     inputSchema: { meeting_id: meetingId },
   }, guarded(async ({ meeting_id }) => {
     const m = needLive(meeting_id);
-    const r = archive.live.has(m.meeting_id) ? (await archive.startRecording(m.meeting_id), { rec: true }) : await recCall('startRecording')(m.session_id);
-    return ok({ meeting_id: m.meeting_id, recording: true, rec: r && r.rec != null ? !!r.rec : true, note: REC_NOTE });
+    // every live meeting is in the archive (its joined hook): the archive starts it and says whether it really did
+    const meta = await archive.startRecording(m.meeting_id, { strict: true });
+    if (!meta) throw new Error('This meeting is not being archived, so it cannot be recorded.');
+    return ok({ meeting_id: m.meeting_id, recording: true, rec: true, note: REC_NOTE });
   }));
 
   server.registerTool('stop_recording', {

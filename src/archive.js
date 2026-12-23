@@ -86,14 +86,23 @@ export class MeetingArchive {
     return meta;
   }
 
-  async startRecording(meetingId) {
+  // The truth about recording: meta.recording is true only when the bot said yes. A bot with no recorder (the core
+  // bot), a refusal or an answer of ok:false / rec:false is recorded in meta.errors, and with { strict } (the
+  // start_recording tool) thrown, so nobody is told a meeting is recorded when it is not.
+  async startRecording(meetingId, opts = {}) {
     const slot = this.live.get(meetingId);
     if (!slot) return null;
+    if (slot.meta.recording) return slot.meta;
     slot.want = true;
+    let failed = null;
     try {
-      await this.bot.startRecording(slot.session);
+      if (typeof this.bot.startRecording !== 'function') throw new Error('Recording needs the browser bot: this bot has no recorder.');
+      const r = await this.bot.startRecording(slot.session);
+      if (r && (r.ok === false || r.rec === false)) throw new Error((r && r.error) || 'The meeting page did not start recording.');
       slot.meta.recording = true;
     } catch (e) {
+      failed = e;
+      slot.want = false;
       slot.meta.errors.push('start recording: ' + e.message);
       this.log('recording did not start: ' + e.message);
     }
@@ -102,6 +111,7 @@ export class MeetingArchive {
       if (slot.rot.unref) slot.rot.unref();
     }
     this.writeMeta(slot.dir, slot.meta);
+    if (failed && opts.strict) throw failed;
     return slot.meta;
   }
 
