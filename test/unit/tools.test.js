@@ -386,6 +386,15 @@ test('recording tools report a missing bot method as an error', async () => {
   await call('start_meeting', { meeting_id: c.meeting_id });
   const r = json(await call('list_past_meetings'));
   assert.equal(r.meetings[0].state, 'live', 'the meeting is archived even when recording cannot start');
+  // a bot with no recorder (the core bot): start_recording says so, never recording: true
+  const none = await call('start_recording', { meeting_id: c.meeting_id });
+  assert.equal(none.isError, true, text(none));
+  assert.match(text(none), /needs the browser bot/);
+  // a page that refuses (ok:false) is a refusal, not a recording
+  bot.startRecording = async () => ({ ok: false, error: 'Recording is off in this room.' });
+  const refused = await call('start_recording', { meeting_id: c.meeting_id });
+  assert.equal(refused.isError, true);
+  assert.match(text(refused), /Recording is off in this room/);
 });
 
 test('the server briefs agents at initialize: admin password rule, room password, credentials, etiquette', async () => {
@@ -427,4 +436,14 @@ test('short or common-word room passwords work: room test with password test, an
   }
   const listed = json(await call('list_meetings'));
   assert.ok(Array.isArray(listed.meetings) && listed.meetings.every((m) => /^m_[0-9a-f]{10}$/.test(m.meeting_id)), 'every later reply keeps its ids');
+});
+
+test('start_meeting holds the same meeting cap as join_meeting', async () => {
+  cfg = loadConfig({ GIFOS_MCP_HOME: home, GIFOS_URL: 'http://127.0.0.1:19510/', GIFOS_MAX_MEETINGS: '1', GIFOS_CAPACITY_NEAR: '1' });
+  await connect();
+  const a = await mint('One'), b = await mint('Two');
+  assert.equal(json(await call('start_meeting', { meeting_id: a.meeting_id })).state, 'live');
+  const second = await call('start_meeting', { meeting_id: b.meeting_id });
+  assert.equal(second.isError, true);
+  assert.match(text(second), /at capacity/);
 });
