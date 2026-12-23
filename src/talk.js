@@ -35,7 +35,7 @@ function quietPair(settings) {
   return !!(settings && settings.respond_to_command === false && settings.speak === false && !oldVoice(settings));
 }
 
-const talkWatchers = new WeakMap();   // bot -> Set of liveTalk functions of the servers still open
+const talkWatchers = new WeakMap();   // bot -> Set of liveTalk functions (one per context)
 function watchTalk(bot, liveTalk) {
   if (typeof bot.setVoice !== 'function') return () => {};
   let set = talkWatchers.get(bot);
@@ -55,81 +55,84 @@ function watchTalk(bot, liveTalk) {
   return () => { set.delete(liveTalk); };
 }
 
-export function attachTalk(server, ctx) {
-  const { transcript, meetings, bot, ourNames, ok, guarded, need } = ctx;
-  const talkIds = new Set();
-  const queues = new Map();
-  const waiters = new Map();
-
-  server.server.registerCapabilities({ logging: {} });
-
-  function names() {
-    return (typeof ourNames === 'function' ? ourNames() : []).map((n) => String(n || '').trim()).filter(Boolean);
-  }
-
-  function liveTalk() {
-    for (const id of [...talkIds]) {
+// TALK STATE IS THE CONTEXT'S, made once: which meetings are in talk mode, their addressed lines and who waits for
+// them, one transcript listener and one setVoice watcher. The HTTP transport builds a server per request over one
+// context, so nothing of this may live in a server: a talk:true join on one request is waited on from the next.
+function talkState(ctx) {
+  if (ctx.talk) return ctx.talk;
+  const { transcript, meetings, bot, ourNames } = ctx;
+  const st = { ids: new Set(), queues: new Map(), waiters: new Map(), servers: new Set() };
+  ctx.talk = st;
+  const names = () => (typeof ourNames === 'function' ? ourNames() : []).map((n) => String(n || '').trim()).filter(Boolean);
+  st.live = () => {
+    for (const id of [...st.ids]) {
       const m = meetings.get(id);
-      if (!m || m.state !== 'live') talkIds.delete(id);
+      if (!m || m.state !== 'live') st.ids.delete(id);
     }
-    return talkIds.size > 0;
-  }
-
-  // ONE setVoice wrapper per bot (the HTTP transport builds a server per request: a wrapper each, never removed, chained
-  // every server's state for the life of the process). Each server adds its liveTalk to the bot's watchers and drops it
-  // on close.
-  const unwatch = watchTalk(bot, liveTalk);
-
-  function notify(row) {
-    server.sendLoggingMessage({
-      level: 'notice',
-      logger: 'talk',
-      data: {
-        talk: true,
-        meeting_id: row.meeting_id,
-        seq: row.seq,
-        speaker: row.speaker,
-        text: row.text,
-        kind: row.kind,
-      },
-    }).catch(() => {});
-  }
-
-  function deliver(row) {
+    return st.ids.size > 0;
+  };
+  // ONE setVoice wrapper per bot, for the life of the context
+  watchTalk(bot, st.live);
+  // a logging notification goes to every server still open (stateless HTTP: often none; wait_for_speech still works)
+  const notify = (row) => {
+    for (const server of st.servers) {
+      server.sendLoggingMessage({
+        level: 'notice',
+        logger: 'talk',
+        data: { talk: true, meeting_id: row.meeting_id, seq: row.seq, speaker: row.speaker, text: row.text, kind: row.kind },
+      }).catch(() => {});
+    }
+  };
+  const deliver = (row) => {
     const id = row.meeting_id;
-    const bucket = queues.get(id) || [];
+    const bucket = st.queues.get(id) || [];
     bucket.push(row);
-    queues.set(id, bucket);
-    const queue = waiters.get(id);
+    st.queues.set(id, bucket);
+    const queue = st.waiters.get(id);
     const waiter = queue && queue.shift();
     if (waiter) {
-      if (!queue.length) waiters.delete(id);
+      if (!queue.length) st.waiters.delete(id);
       clearTimeout(waiter.timer);
       waiter.resolve(bucket.shift());
     }
     notify(row);
-  }
-
-  const off = transcript.onLine((row) => {
-    if (!row || row.kind === 'spoken' || !talkIds.has(row.meeting_id)) return;
+  };
+  transcript.onLine((row) => {
+    if (!row || row.kind === 'spoken' || !st.ids.has(row.meeting_id)) return;
     const who = names();
     if (who.some((n) => n.toLowerCase() === String(row.speaker || '').trim().toLowerCase())) return;
     if (!addressedTo(row.text, who)) return;
     deliver(row);
   });
+  // a server that closes: its own waits end now (no answer can reach it), the lines stay queued for the next call
+  st.closed = (server) => {
+    st.servers.delete(server);
+    for (const [id, queue] of [...st.waiters]) {
+      const keep = queue.filter((w) => { if (w.server !== server) return true; clearTimeout(w.timer); w.resolve(null); return false; });
+      if (keep.length) st.waiters.set(id, keep); else st.waiters.delete(id);
+    }
+  };
+  return st;
+}
+
+export function attachTalk(server, ctx) {
+  const { bot, ok, guarded, need } = ctx;
+  const st = talkState(ctx);
+  server.server.registerCapabilities({ logging: {} });
+  st.servers.add(server);
   const origClose = server.close.bind(server);
-  server.close = async () => { off(); unwatch(); return origClose(); };
+  server.close = async () => { st.closed(server); return origClose(); };
 
   async function arm(meetingId) {
-    talkIds.add(meetingId);
+    st.ids.add(meetingId);
     if (typeof bot.setVoice !== 'function') {
-      talkIds.delete(meetingId);
+      st.ids.delete(meetingId);
       throw new Error('Meeting Bot has no setVoice method, so talk:true cannot start the reply loop.');
     }
     const handed = await bot.setVoice({ ...TALK_ON });
     const took = handed && handed.result;
     if (!handed || handed.applied === false || !took || took.speak !== true || took.respond_to_command !== true) {
-      talkIds.delete(meetingId);
+      st.ids.delete(meetingId);
       throw new Error((handed && handed.gap) || 'Meeting Bot did not turn the reply loop on.');
     }
   }
@@ -143,29 +146,29 @@ export function attachTalk(server, ctx) {
     },
   }, guarded(async ({ meeting_id, timeout_ms }) => {
     const m = need(meeting_id);
-    if (!talkIds.has(m.meeting_id) || m.state !== 'live') {
+    if (!st.ids.has(m.meeting_id) || m.state !== 'live') {
       throw new Error(PLAIN + ' This meeting is not in talk mode, so the bot does not answer.');
     }
-    const bucket = queues.get(m.meeting_id);
+    const bucket = st.queues.get(m.meeting_id);
     if (bucket && bucket.length) {
       const row = bucket.shift();
       return ok(speechView(m.meeting_id, row));
     }
     const wait = timeout_ms == null ? 20000 : timeout_ms;
     const row = await new Promise((resolve) => {
-      const waiter = { resolve, timer: null };
+      const waiter = { resolve, timer: null, server };
       waiter.timer = setTimeout(() => {
-        const queue = waiters.get(m.meeting_id);
+        const queue = st.waiters.get(m.meeting_id);
         if (queue) {
           const i = queue.indexOf(waiter);
           if (i >= 0) queue.splice(i, 1);
-          if (!queue.length) waiters.delete(m.meeting_id);
+          if (!queue.length) st.waiters.delete(m.meeting_id);
         }
         resolve(null);
       }, wait);
-      const queue = waiters.get(m.meeting_id) || [];
+      const queue = st.waiters.get(m.meeting_id) || [];
       queue.push(waiter);
-      waiters.set(m.meeting_id, queue);
+      st.waiters.set(m.meeting_id, queue);
     });
     if (!row) return ok({ meeting_id: m.meeting_id, talk: true, line: null });
     return ok(speechView(m.meeting_id, row));

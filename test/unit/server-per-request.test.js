@@ -51,3 +51,34 @@ test('closed per-request servers are collected and the context keeps one mask an
   const alive = refs.filter((r) => r.deref()).length;
   assert.ok(alive <= 2, alive + ' of ' + refs.length + ' closed servers are still reachable');
 });
+
+test('talk mode works across per-request servers (HTTP): a talk join on one request is waited on from the next', async (t) => {
+  const home = tmpHome('gifos-mcp-perreq-talk-');
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const cfg = loadConfig({ GIFOS_MCP_HOME: home, GIFOS_MCP_LAZY: '1', GIFOS_TTS_ENGINE: 'none', GIFOS_URL: 'http://127.0.0.1:19510/' });
+  const meetings = new MeetingStore(home);
+  let seq = 0;
+  const bot = {
+    async ensureStarted() {}, async info() { return { state: 'ready', bot_name: 'notes-test' }; },
+    async join() { return 'mt_' + (++seq); }, async transcribe() {}, async leave() {}, async transcript() { return ''; },
+    async setVoice(v) { return { applied: true, result: { ...v } }; },
+    botNames() { return ['notes-test']; },
+  };
+  const ctx = createContext({ cfg, meetings, bot });
+  const request = async (name, args) => {
+    const server = composeServer({ name: 'x', version: '1', ctx, register });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'unit', version: '1' });
+    await Promise.all([server.connect(a), client.connect(b)]);
+    const r = await client.callTool({ name, arguments: args });
+    await client.close(); await server.close();
+    return r;
+  };
+  const made = JSON.parse((await request('create_meeting', { name: 'Talk' })).content[0].text);
+  const started = await request('start_meeting', { meeting_id: made.meeting_id, talk: true });
+  assert.equal(started.isError, undefined, started.content[0].text);
+  ctx.transcript.append({ meeting_id: made.meeting_id, speaker: 'Ada', text: 'notes-test, what time is it?', kind: 'speech' });
+  const heard = await request('wait_for_speech', { meeting_id: made.meeting_id, timeout_ms: 1000 });
+  assert.equal(heard.isError, undefined, heard.content[0].text);
+  assert.equal(JSON.parse(heard.content[0].text).line.text, 'notes-test, what time is it?');
+});
