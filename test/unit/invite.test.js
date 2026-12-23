@@ -35,8 +35,9 @@ test('an invite lists the room password beside a plain link', () => {
   assert.equal(PASSWORD_LINK_NOTE.includes('http'), false);
 });
 
-test('a link that is the password itself is refused', () => {
-  assert.throws(() => plainLink('https://gifos.app/run.html#room=' + ROOM, ROOM), /must not contain the room password/);
+test('a link that carries the password in a parameter is refused; a room name that equals it is not', () => {
+  assert.throws(() => plainLink('https://gifos.app/run.html#room=abc&x=' + ROOM, ROOM), /must not contain the room password/);
+  assert.equal(plainLink('https://gifos.app/run.html#room=' + ROOM, ROOM), 'https://gifos.app/run.html#room=' + ROOM);
 });
 
 test('tool output carries the room password only as its own field, and never the bot password', async () => {

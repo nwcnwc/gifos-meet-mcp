@@ -392,3 +392,39 @@ test('the server briefs agents at initialize: admin password rule, room password
   const ins = client.getInstructions() || '';
   for (const w of ['PRIVATE MEETING (type admin', 'PUBLIC MAJORITY-RULES MEETING (OPEN MEETING) (type open', 'do NOT invent one', 'ROOM password', 'credentials GIF', 'one line per 10 s', 'ban list', 'get_host_password', 'DEFAULTS FOR PLAIN REQUESTS', 'three-word', 'send me info to join', 'in any language', 'kick / remove', 'use_credentials {path}']) assert.ok(ins.includes(w), w);
 });
+
+test('a private meeting this server made: every join signs in as host (the clock, a reseat), not only start_meeting', async () => {
+  const { createContext, createServer: compose } = await import('gifos-mcp-core');
+  const { register } = await import('../../src/server.js');
+  const ctx = createContext({ cfg, meetings, bot });
+  const server = compose({ name: 'gifos-meet-mcp', version: '0', ctx, register });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const c2 = new Client({ name: 'unit2', version: '1' });
+  await Promise.all([server.connect(a), c2.connect(b)]);
+  const made = JSON.parse((await c2.callTool({ name: 'create_meeting', arguments: { name: 'Board', type: 'admin' } })).content[0].text);
+  const kept = Object.values(JSON.parse(fs.readFileSync(made.host_password.kept_in, 'utf8')))[0].password;
+  bot.room = async (sid, op, x) => { bot.calls.push(['room', op, x && x.password]); return op === 'host.signin' ? { bot_is_host: x.password === kept } : {}; };
+  // the clock's join and a reseat both go through enter(): neither is a tool call
+  const m = await ctx.enter(meetings.get(made.meeting_id));
+  assert.equal(m.state, 'live');
+  assert.deepEqual(bot.calls.filter((x) => x[0] === 'room'), [['room', 'host.signin', kept]], 'the scheduled join signed in as host');
+  // start_meeting on the live meeting reports that sign-in, and does not sign in a second time
+  const st = JSON.parse((await c2.callTool({ name: 'start_meeting', arguments: { meeting_id: made.meeting_id } })).content[0].text);
+  assert.equal(st.bot_is_host, true);
+  assert.equal(bot.calls.filter((x) => x[0] === 'room').length, 1);
+  await c2.close();
+});
+
+test('short or common-word room passwords work: room test with password test, and replies keep their ids and keys', async () => {
+  const j = json(await call('join_meeting', { link: 'https://gifos.app/meet#room=test', password: 'test' }));
+  assert.equal(j.state, 'live', 'room test, password test joins');
+  for (const pw of ['meet', 'room', 'app', '1']) {
+    const r = await call('create_meeting', { name: 'Call ' + pw, room_password: pw });
+    assert.equal(r.isError, undefined, pw + ': ' + text(r));
+    const made = json(r);
+    assert.match(made.meeting_id, /^m_[0-9a-f]{10}$/, pw + ' left the meeting id whole');
+    assert.match(made.link, /^http:\/\/127\.0\.0\.1:19510\/meet#room=[0-9a-z]{24}$/, pw + ' left the link whole');
+  }
+  const listed = json(await call('list_meetings'));
+  assert.ok(Array.isArray(listed.meetings) && listed.meetings.every((m) => /^m_[0-9a-f]{10}$/.test(m.meeting_id)), 'every later reply keeps its ids');
+});

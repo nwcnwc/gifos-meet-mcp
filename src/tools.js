@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { z } from 'zod';
 import {
-  meetingId, newRoom, hostKey, meetingLink, plainLink, meetingInvite, publicView, scrub, instructionsField, cleanInstructions, assertNotPast,
+  meetingId, newRoom, hostKey, meetingLink, plainLink, meetingInvite, publicView, scrub, redact, instructionsField, cleanInstructions, assertNotPast,
   CAMERA_GAP, HAND_GAP, MIC_GAP, registerRoomTools, registerBoothTools, kindField,
 } from 'gifos-mcp-core';
 import { attachTalk, PLAIN } from './talk.js';
@@ -22,8 +22,31 @@ function sharedHostPasswords(ctx) {
     ctx.hostPasswordFor = (room) => hp.get(room);
     // Kept host passwords are masked in every reply, event and journal (get_host_password alone shows one, on request).
     if (ctx.holdSecret) ctx.holdSecret(() => hp.values());
+    // EVERY JOIN SIGNS IN with a kept host password: by hand, the clock's scheduled join, a reseat after a lost browser
+    // or a site release, a guard's join. One path, so a private meeting this server made never sits host-less (the page
+    // closes a hosted room with no host after a few minutes). The result is kept for the tool that asked for the join.
+    ctx.hostSignIns = new Map();
+    if (ctx.hooks) {
+      ctx.hooks.joined.push(async (m) => {
+        const pw = m && m.session_id ? hp.get(m.room) : '';
+        if (!pw) return;
+        const r = await hostSignIn(ctx, m, pw);
+        ctx.hostSignIns.set(m.meeting_id, r);
+        if (!r.bot_is_host && ctx.emit) ctx.emit({ type: 'meeting.warning', meeting_id: m.meeting_id, data: { text: 'The bot could not sign in as host' + (r.host_error ? ': ' + r.host_error : '.') } });
+      });
+      ctx.hooks.leaving.push((m) => { if (m) ctx.hostSignIns.delete(m.meeting_id); });
+    }
   }
   return ctx.hostPasswords;
+}
+
+async function hostSignIn(ctx, m, pw) {
+  try {
+    const v = await ctx.bot.room(m.session_id, 'host.signin', { password: pw });
+    return v && v.bot_is_host ? { bot_is_host: true } : { bot_is_host: false };
+  } catch (e) {
+    return { bot_is_host: false, host_error: scrub(String((e && e.message) || e).split(pw).join('***'), ctx.secrets().concat(pw)) };
+  }
 }
 
 export function registerMeetTools(server, ctx) {
@@ -40,23 +63,23 @@ export function registerMeetTools(server, ctx) {
     if (order) holdPhase(order, { instructions: clean });
   }
   // Admin rooms made here without a given password keep the one this server made (src/host-passwords.js); the bot
-  // signs in with it on every join, and sign_in_as_host finds it too.
+  // signs in with it on every join (the joined hook above), and sign_in_as_host finds it too.
   const hostPasswords = sharedHostPasswords(ctx);
   const talk = attachTalk(server, ctx);
   const archive = attachArchive(ctx);
   // A host password given on a join signs the bot in as host right away (GifOS
   // 0.9.26 keeps a host room closed until a host is there). It is used once and
   // never echoed: a failure comes back as host_error with the password cut out.
+  // A kept one was used by the join itself (the joined hook): its result is reported, not a second sign-in.
   async function signInHost(m, given) {
-    const pw = given || hostPasswords.get(m.room);
-    if (!pw) return {};
-    if (given && ctx.holdSecret) ctx.holdSecret(given);
-    try {
-      const v = await bot.room(m.session_id, 'host.signin', { password: pw });
-      return v && v.bot_is_host ? { bot_is_host: true } : { bot_is_host: false };
-    } catch (e) {
-      return { bot_is_host: false, host_error: scrub(String((e && e.message) || e).split(pw).join('***'), secrets().concat(pw)) };
+    if (given) {
+      if (ctx.holdSecret) ctx.holdSecret(given);
+      return hostSignIn(ctx, m, given);
     }
+    const pw = hostPasswords.get(m.room);
+    if (!pw) return {};
+    const done = ctx.hostSignIns && ctx.hostSignIns.get(m.meeting_id);
+    return done || hostSignIn(ctx, m, pw);
   }
   // The agenda, apps (Take Turns), the stage and host sign-in (GifOS 0.9.26).
   registerRoomTools(server, ctx, { name: 'gifos-meet-mcp' });
@@ -65,7 +88,7 @@ export function registerMeetTools(server, ctx) {
 
   server.registerTool('create_meeting', {
     title: 'Create a GifOS meeting (link and invite details, no join)',
-    description: 'Mints a GifOS meeting and returns its link plus everything an invite needs: title, start and end with time zone, the join link, description, how guests get in, and who does what, as fields and as ready-to-send text. Nothing joins and nothing is sent: you send the invite with your own mail or calendar, and call start_meeting or schedule_meeting when the bot should be there. type picks one of the two kinds of meeting, named as on the GifOS screens: open (default) is a public majority-rules meeting (open meeting): anyone with the link, no host); type admin is a private meeting ("Host a private meeting": a private, hosted meeting with host controls). A PRIVATE MEETING (type admin) CANNOT BE MADE WITHOUT AN HOST PASSWORD: its signature goes into the link and is what makes the meeting private. If the user gives one, pass it as host_password: it is used for this call only, never stored, logged or returned. If the user asks for a private meeting and gives NO password, do not invent one and do not ask: leave host_password out and this server makes a strong random one, keeps it in its own 0600 file (the answer\'s host_password.kept_in), signs the bot in with it on start_meeting and join_meeting, and never shows it. Tell the user it was made and where it is kept; call get_host_password only if the user asks to see it. room_password is a different thing: the password guests type to get in (who may enter); it appears in the invite text and never in the link. Defaults for a plain request: "a call / test call" = type admin with no host_password; "with a password" = a room_password (the user\'s, or a readable three-word one you make), which goes in the join info you send them with the link and one line on how to join (open the link, type the password when asked); a short name such as "Test call" if none is given. Do not ask what these defaults answer. instructions, when given, are the owner\'s goal for the bot in this meeting; start_meeting and meeting_status hand them back. A start that has already passed (more than 15 minutes ago) or is not a real date is refused.',
+    description: 'Mints a GifOS meeting and returns its link plus everything an invite needs: title, start and end with time zone, the join link, description, how guests get in, and who does what, as fields and as ready-to-send text. Nothing joins and nothing is sent: you send the invite with your own mail or calendar, and call start_meeting or schedule_meeting when the bot should be there. type picks one of the two kinds of meeting, named as on the GifOS screens: open (default) is a public majority-rules meeting (open meeting): anyone with the link, no host); type admin is a private meeting ("Host a private meeting": a private, hosted meeting with host controls). A PRIVATE MEETING (type admin) CANNOT BE MADE WITHOUT AN HOST PASSWORD: its signature goes into the link and is what makes the meeting private. If the user gives one, pass it as host_password: it is used for this call only, never stored, logged or returned. If the user asks for a private meeting and gives NO password, do not invent one and do not ask: leave host_password out and this server makes a strong random one, keeps it in its own 0600 file (the answer\'s host_password.kept_in), signs the bot in with it on every join (start_meeting, join_meeting, a scheduled join, a rejoin), and never shows it. Tell the user it was made and where it is kept; call get_host_password only if the user asks to see it. room_password is a different thing: the password guests type to get in (who may enter); it appears in the invite text and never in the link. Defaults for a plain request: "a call / test call" = type admin with no host_password; "with a password" = a room_password (the user\'s, or a readable three-word one you make), which goes in the join info you send them with the link and one line on how to join (open the link, type the password when asked); a short name such as "Test call" if none is given. Do not ask what these defaults answer. instructions, when given, are the owner\'s goal for the bot in this meeting; start_meeting and meeting_status hand them back. A start that has already passed (more than 15 minutes ago) or is not a real date is refused.',
     inputSchema: {
       name: z.string().min(1).max(200).describe('The meeting title.'),
       type: kindField('open (default): a public majority-rules meeting: anyone with the link joins. admin: a private meeting ("Host a private meeting"; it has a host, with host controls: room password, who may present, the agenda). A private meeting always has a host password: the user\'s (host_password), or one this server makes and keeps when host_password is left out. Also takes the screen words: public or majority rules for open, private or hosted for admin.'),
@@ -98,9 +121,9 @@ export function registerMeetTools(server, ctx) {
       const goal = args.instructions === undefined ? '' : cleanInstructions(args.instructions);
       const m = meetings.add({ topic: args.name, room, link, start_time: invite.start ? invite.start.iso : null, ...(goal ? { instructions: goal } : {}) });
       if (made) hostPasswords.keep(room, hostPw, { meeting_id: m.meeting_id, name: String(args.name).slice(0, 200) });
-      const kept = made ? { host_password: { made: true, kept_in: hostPasswords.file, note: 'No host password was given, so this server made a strong random one and keeps it in kept_in (mode 0600). It is not shown here. The bot signs in as host with it on start_meeting and join_meeting. Tell the user where it is kept; call get_host_password only if the user asks to see it.' } } : {};
-      const body = JSON.stringify({ meeting_id: m.meeting_id, link, host_runs_room: !!key, invite, ...kept, ...(goal ? { instructions: goal } : {}) }, null, 2);
-      return { content: [{ type: 'text', text: scrub(body, hidden()) }] };
+      const kept = made ? { host_password: { made: true, kept_in: hostPasswords.file, note: 'No host password was given, so this server made a strong random one and keeps it in kept_in (mode 0600). It is not shown here. The bot signs in as host with it on every join (start_meeting, join_meeting, a scheduled join, a rejoin). Tell the user where it is kept; call get_host_password only if the user asks to see it.' } } : {};
+      const body = JSON.stringify(redact({ meeting_id: m.meeting_id, link, host_runs_room: !!key, invite, ...kept, ...(goal ? { instructions: goal } : {}) }, hidden()), null, 2);
+      return { content: [{ type: 'text', text: body }] };
     } catch (e) {
       return { isError: true, content: [{ type: 'text', text: scrub(String((e && e.message) || e), hidden()) }] };
     }
