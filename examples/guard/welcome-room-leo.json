@@ -10,7 +10,7 @@
       "voice": "bm_george",
       "picture": "./leo.png",
       "rank": 1,
-      "handler": "./claude-handler.mjs"
+      "handler": "claude-handler.mjs"
     }
   ]
 }

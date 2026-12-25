@@ -37,7 +37,8 @@ The siblings never restart together: their rounds are 30 minutes apart, a round 
 whose sibling is restarting sees no sibling holding the room, so it skips that round.
 
 Logs go to the journal: `journalctl --user -u gifos-meet-guard-update`. Every line starts with `self-update:`.
-The bot's HTTP token is read only by the health probe and is never printed.
+The bot's HTTP token (`GIFOS_MCP_HTTP_TOKEN` in the env file, else the server's own `http-token` file) is read only by
+the health probe and is never printed.
 
 ## Files
 

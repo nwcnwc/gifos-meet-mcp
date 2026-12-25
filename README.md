@@ -251,7 +251,8 @@ The server warms up as soon as Grok Bot starts it (about 10 seconds, plus first-
 join does not wait. **It must be running at meeting time** for a scheduled join: run it on an always-on machine.
 
 `--http [port]` listens on `127.0.0.1` only, checks the `Host` header, and requires `Authorization: Bearer
-<token>` when `GIFOS_MCP_HTTP_TOKEN` is set.
+<token>`. The server makes the token at its first start and keeps it in `GIFOS_MCP_HOME/http-token`, a file only you
+can read; give it to your MCP client once. `GIFOS_MCP_HTTP_TOKEN` sets a token of your own instead.
 
 ## Endpoints, downloads and credentials
 
@@ -295,7 +296,8 @@ like any person's picture and nowhere else.
 | `GIFOS_HEADLESS` | `1` | `0` shows the browser windows. |
 | `GIFOS_CHROME` | Chrome, then Edge | A Chrome or Chromium binary to use instead. |
 | `GIFOS_TIMEOUT_MS` | `120000` | How long to wait for GifOS steps such as joining. |
-| `GIFOS_MCP_HTTP_TOKEN` | none | Bearer token for `--http`. |
+| `GIFOS_MCP_HTTP_TOKEN` | made by the server | Your own bearer token for `--http`. Unset: the one kept in `GIFOS_MCP_HOME/http-token` (mode 0600). |
+| `GIFOS_HANDLER_DIR` | `GIFOS_MCP_HOME/handlers` | The one folder guard `handler` modules load from. |
 | `GIFOS_MCP_LAZY` | `0` | `1` starts the browser on the first tool call. |
 | `GIFOS_ALWAYS_RECORD` | `1` | Every meeting the bot starts or joins is recorded. `0` records only on `start_recording`. Everyone in the room sees ⏺ recording on the bot. |
 | `GIFOS_ALWAYS_TRANSCRIBE` | `1` | Every join turns captions on. `0` joins muted (`unmute` turns them on). |
@@ -397,7 +399,7 @@ The policy:
 | `no_blur` | `false` | `true`: while the bot holds the room and the room's host right lets viewers tap to unblur (GifOS 0.9.28.34+), the bot picks No blur in the meeting through the camera chooser, and picks it again when the page asks (a No blur counts only when picked after the right came on). Never under a host's blur order on the bot; with `stage` on, only while the bot is on the Stage. |
 | `greet` | `true` | The welcome the lead bot posts in chat for newcomers (batched: a public majority-rules meeting's chat allows one line per 10 s). `true`: a short neutral default (it adds "Clear video is disabled." only when `blur_all` is on). `false`: no welcome. A string: your own text; it must contain `{names}`, which becomes the newcomers' names. |
 | `rank` | `0` | Sibling order (below). |
-| `handler` | none | A module that talks with people (below). |
+| `handler` | none | A module that talks with people: the name of a file in your handler folder (below). |
 
 **Your own welcome.** The welcome is yours to set; the default is only a neutral start. Through the tool, an agent
 sets it from a plain request such as "greet people with ...":
@@ -428,7 +430,9 @@ lapse, rank 0 first (about 15 s, plus 20 s per rank). If two ever hold at once, 
 release whose page does not yet say who holds, the earlier rule applies (the lowest rank present leads). With a room nobody holds, rank N waits N minutes
 before taking it, so siblings never race.
 
-**Talking with people.** `handler` names a module that exports `onMessage(message, room)`. The lead bot calls it for
+**Talking with people.** `handler` names a module that exports `onMessage(message, room)`. It is a file directly in
+your handler folder (`GIFOS_HANDLER_DIR`, default `GIFOS_MCP_HOME/handlers`), in a guard config and in `guard_room`
+alike; what the module itself imports may live anywhere. The lead bot calls it for
 every chat or spoken line a person sends in the room: `message` is `{ text, from, kind, at }`, and `room.sendChat(text)`
 or `room.say(text)` answers. [examples/guard/claude-handler.mjs](examples/guard/claude-handler.mjs) wires it to Claude
 with the Anthropic SDK. Without a handler, you are the brain: `wait_lines` and `send_chat` work in a guarded room like
@@ -512,8 +516,8 @@ The user says: *"Set up a meeting with Alice and Bob at 5 PM, take notes, and se
   does not make the bot answer. talk:true does. With talk left off, the bot does not answer.
 - **No outgoing messages.** The server never sends email, calendar invites or anything else. Grok Bot does that
   through your own connectors, and you approve each send. Follow-up after the meeting is Grok Bot's job.
-- **HTTP mode** binds to 127.0.0.1, checks the `Host` header (DNS-rebinding protection), and can require a
-  bearer token.
+- **HTTP mode** binds to 127.0.0.1, checks the `Host` header (DNS-rebinding protection), and always
+  requires a bearer token.
 
 ## Troubleshooting
 

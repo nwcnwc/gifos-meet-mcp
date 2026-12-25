@@ -3,7 +3,8 @@
 #   loginctl enable-linger "$USER"          # run with nobody logged in
 #   systemctl --user enable --now gifos-meet-guard
 # ~/.config/gifos-guard/env (chmod 600) holds GIFOS_BOT_NAME (each sibling may have its own, e.g. "Welcome Bot 1"),
-# GIFOS_BOT_PASSWORD and GIFOS_GUARD_CONFIG. Siblings share the credentials file named in the guard config (chmod 600):
+# GIFOS_BOT_PASSWORD, GIFOS_GUARD_CONFIG and, when a guard has a handler, GIFOS_HANDLER_DIR (the folder it is in,
+# e.g. this checkout's examples/guard for claude-handler.mjs). Siblings share the credentials file named in the guard config (chmod 600):
 # that key, not the name, is how they know each other.
 # Optional in the env file: GIFOS_BOT_MODE=auto runs the bot with no browser (the meeting's signed core) wherever the
 # meeting's site can hold the room that way, and starts the headless browser only where it cannot yet.

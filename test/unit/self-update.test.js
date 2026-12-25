@@ -3,8 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { verdict } from '../../scripts/guard-health.mjs';
+import { tmpHome } from './fixtures/tmp-home.js';
+import { tokenFrom, verdict } from '../../scripts/guard-health.mjs';
 
 const now = Date.parse('2026-11-23T12:00:00Z');
 const ago = (s) => new Date(now - s * 1000).toISOString();
@@ -40,4 +43,15 @@ test('no status or a stale one is never safe', () => {
 test('the updater script parses', () => {
   const r = spawnSync('bash', ['-n', fileURLToPath(new URL('../../scripts/self-update.sh', import.meta.url))], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
+});
+
+test('the probe uses the env file\'s token, else the one the server keeps in its home', () => {
+  const dir = tmpHome('gifos-probe-'), env = path.join(dir, 'env'), home = path.join(dir, 'home');
+  fs.mkdirSync(home); fs.writeFileSync(path.join(home, 'http-token'), 'kept-token\n');
+  fs.writeFileSync(env, 'GIFOS_MCP_HTTP_TOKEN="own-token"\nGIFOS_MCP_HOME=' + home + '\n');
+  assert.equal(tokenFrom(env), 'own-token');
+  fs.writeFileSync(env, 'GIFOS_MCP_HTTP_TOKEN=\nGIFOS_MCP_HOME=' + home + '\n');
+  assert.equal(tokenFrom(env), 'kept-token', 'set to nothing');
+  fs.writeFileSync(env, 'GIFOS_MCP_HOME=' + home + '\n');
+  assert.equal(tokenFrom(env), 'kept-token');
 });

@@ -44,7 +44,7 @@ test('the stage welcome guard is on, with no voice and no picture', () => {
     assert.equal('picture' in g, false);
     assert.equal('avatar' in g, false);
     assert.equal(g.link, 'https://gifos.app/meet/welcome');
-    assert.equal(g.handler, '../welcome-guide/kit-handler.mjs');
+    assert.equal(g.handler, 'kit-handler.mjs');
   }
 });
 

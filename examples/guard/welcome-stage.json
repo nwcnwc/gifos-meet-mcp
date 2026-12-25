@@ -9,7 +9,7 @@
       "stage": true,
       "rank": 0,
       "name": "Mia",
-      "handler": "../welcome-guide/kit-handler.mjs"
+      "handler": "kit-handler.mjs"
     },
     {
       "link": "https://gifos.app/meet/welcome",
@@ -20,7 +20,7 @@
       "stage": true,
       "rank": 1,
       "name": "Leo",
-      "handler": "../welcome-guide/kit-handler.mjs"
+      "handler": "kit-handler.mjs"
     }
   ]
 }

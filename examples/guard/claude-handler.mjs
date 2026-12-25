@@ -4,6 +4,7 @@
 // guarded room. message: { text, from, kind: 'chat' | 'speech', at }. room.sendChat(text) answers in chat;
 // room.say(text) speaks (when the bot has a voice set up).
 //
+//   GIFOS_HANDLER_DIR=<this folder>         (the server loads handlers from that folder only)
 //   npm install @anthropic-ai/sdk          (beside this file)
 //   export ANTHROPIC_API_KEY=...           (or an `ant auth login` profile)
 //

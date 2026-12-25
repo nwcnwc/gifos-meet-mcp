@@ -14,9 +14,11 @@
 //          A bot that holds nothing for another reason (waiting, signing-in, taking, locked-out) may be the one about
 //          to take the room back, so it is not safe here; self-update.sh lets it update only once it has been stuck
 //          like that across rounds.
-// Only GIFOS_MCP_HTTP_TOKEN is read from the env file, and it is never printed.
+// The bearer token is the env file's GIFOS_MCP_HTTP_TOKEN, else the one the server keeps in its home (GIFOS_MCP_HOME in
+// the env file, default ~/.gifos-mcp) as http-token. Nothing else is read there, and the token is never printed.
 import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 
 export const HOLDING = new Set(['lead', 'coadmin']);
 export const SEATED = new Set(['lead', 'coadmin', 'taking', 'held-by-other']);
@@ -41,11 +43,11 @@ export function verdict(status, now, freshS = 20) {
   return { ...out, safe: false, why: 'this bot holds the room and sees no sibling holding it' + (sibAge === null ? '' : ' (last ' + r(sibAge) + ' s ago)') };
 }
 
-function tokenFrom(file) {
-  try {
-    const m = fs.readFileSync(file, 'utf8').match(/^\s*GIFOS_MCP_HTTP_TOKEN\s*=\s*(.*)$/m);
-    return m ? m[1].trim().replace(/^(['"])(.*)\1$/, '$2') : '';
-  } catch (e) { return ''; }
+export function tokenFrom(file) {
+  const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { return ''; } };
+  const env = read(file);
+  const value = (k) => { const m = env.match(new RegExp('^[ \\t]*' + k + '[ \\t]*=[ \\t]*(.*)$', 'm')); return m ? m[1].trim().replace(/^(['"])(.*)\1$/, '$2') : ''; };
+  return value('GIFOS_MCP_HTTP_TOKEN') || read(path.join(value('GIFOS_MCP_HOME') || path.join(os.homedir(), '.gifos-mcp'), 'http-token')).trim();
 }
 
 // One stateless MCP call: the server builds a fresh MCP server per request, so tools/call needs no session.
