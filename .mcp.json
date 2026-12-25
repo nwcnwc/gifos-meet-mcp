@@ -9,7 +9,7 @@
         "exec",
         "-y",
         "--",
-        "github:nwcnwc/gifos-meet-mcp#489089f1819d447fec6bdc77905da1a888c07945"
+        "github:nwcnwc/gifos-meet-mcp#39a47083c525f186441fba6bd81b8777d3a1e063"
       ],
       "env": {
         "npm_config_ignore_scripts": "true",
