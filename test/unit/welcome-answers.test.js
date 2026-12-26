@@ -19,6 +19,7 @@ const ASKS = {
   who: ['who made GifOS?', 'who is behind this?', 'Wer steckt hinter GifOS?', '¿Quién hizo GifOS?', 'Кто сделал GifOS?', 'GifOS是谁开发的？'],
   screen: ['how do I share my screen?', 'Wie teile ich meinen Bildschirm?', '¿Cómo comparto mi pantalla?', 'Как показать экран?', '怎么共享屏幕？'],
   size: ['how many people can join?', 'can I start a meeting with 500 people?'],
+  translate: ['can GifOS translate what people say into Japanese?', 'Übersetzt GifOS?', '¿Puede traducir?', 'Он переводит речь?', '能翻译吗？'],
   bot: ['are you a bot?', 'Mia, are you a real person?', 'Bist du ein Bot?'],
 };
 
@@ -28,7 +29,7 @@ test('common questions find their guide entry, in the five languages', () => {
 });
 
 test('other lines are left to the model', () => {
-  for (const l of ['can it translate my speech into Japanese?', 'what is the weather today?', 'what is a GIF made of?',
+  for (const l of ['can it run Doom?', 'will the price of bread go up next year?', 'what is the weather today?', 'what is a GIF made of?',
     'why does my friend sound like a robot voice when the train goes into a tunnel and can that be fixed somehow?',
     'lol that was great', 'what is GifOS? and can it run Doom?']) assert.equal(match(l, ['Mia']), null, l);
 });
@@ -52,7 +53,7 @@ test('the model gets the guide text itself, in a system prompt that never change
 
 test('an unreachable model leaves the nearest entry for a known subject', () => {
   assert.equal(closest('does the price change for schools in my country when we are many'), 'free');
-  assert.equal(detectLang('¿Puedes traducir?'), 'es');
+  assert.equal(detectLang('¿Puedes jugar conmigo?'), 'es');
 });
 
 // A stub server: `script(res, body)` writes the stream.
@@ -116,7 +117,7 @@ test('a guide question is answered without the model, in the language asked', as
 test('a slow model: the visitor hears that an answer is coming, then gets it', async (t) => {
   const p = await stub(t, slowly([token('Not yet.')], 200));
   const b = bot(p, { noticeS: 0.05 });
-  await b.ask('can it translate my speech?');
+  await b.ask('can it run Doom?');
   assert.deepEqual(b.sent, [COMING.en, 'Not yet.']);
 });
 
@@ -124,20 +125,20 @@ test('a quick model answers with no notice, and one person’s turns stay their 
   const p = await stub(t, slowly([token('No.')], 5));
   let now = 0;
   const b = bot(p, { now: () => now });
-  await b.ask('can it translate my speech?', 'Sam');
+  await b.ask('can it run Doom?', 'Sam');
   await b.ask('does it play chess?', 'Bo');
   now = 20000;
   await b.ask('and music?', 'Sam');
   assert.deepEqual(b.sent, ['No.', 'No.', 'No.']);
   assert.deepEqual(p.seen.map((q) => q.messages.length), [2, 2, 4]);
   assert.equal(p.seen[0].messages[0].content, p.seen[2].messages[0].content);
-  assert.doesNotMatch(b.logs.join(), /translate|chess|Sam/);
+  assert.doesNotMatch(b.logs.join(), /Doom|chess|Sam/);
 });
 
 test('a dead model: a true line with the nearest entry, never "I don\'t know"', async () => {
   const b = bot({ base_url: await nobody(), model: 'm' });
   await b.ask('will the price go up next year for my school?');
-  await b.ask('¿Puedes traducir mis palabras?', 'Ana');
+  await b.ask('¿Puedes jugar al ajedrez conmigo?', 'Ana');
   assert.ok(b.sent[0].includes(answer('free', 'en')), b.sent[0]);
   assert.match(b.sent[1], /https:\/\/gifos\.app\/about/);
   assert.doesNotMatch(b.sent.join(), /don't know/);

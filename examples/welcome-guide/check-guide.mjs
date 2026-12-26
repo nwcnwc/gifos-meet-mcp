@@ -10,6 +10,7 @@ export const FACTS = {
     'mute or blur anyone', 'still end-to-end encrypted', 'our servers only introduce people',
   ],
   'https://gifos.app/meet/llms.txt': ['Alt+S', 'Alt+H', 'Alt+G', 'Alt+I', 'Alt+L', 'Alt+R', 'Alt+K', 'Alt+T', 'Alt+V', 'Host a private meeting', 'This browser cannot share a screen'],
+  'https://gifos.app/meet': ['Translate everything to English'],
   'https://gifos.app/about': ['every app is a GIF', 'open-source', 'Everyone joins muted with the camera off'],
   'https://gifos.app/terms': ['Crowd Concepts, Inc., California, USA'],
   'https://gifos.app/privacy': ['end-to-end encrypted'],

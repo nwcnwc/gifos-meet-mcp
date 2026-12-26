@@ -45,6 +45,24 @@ export const TOPICS = [
     k: /\b(company|made|owner|firma|empresa)\b|компани|公司|开发/,
   },
   {
+    id: 'translate',
+    a: {
+      en: 'GifOS can translate into English only: install Whisper, then tick "Translate everything to English" in Settings, and your captions and transcript show English. It happens on your own device.',
+      de: 'GifOS übersetzt nur ins Englische: Installiere Whisper und hake in den Einstellungen „Alles ins Englische übersetzen“ an, dann zeigen deine Untertitel und dein Transkript Englisch. Das passiert auf deinem eigenen Gerät.',
+      es: 'GifOS solo traduce al inglés: instala Whisper y marca «Traducir todo al inglés» en Ajustes; tus subtítulos y tu transcripción saldrán en inglés. Todo ocurre en tu propio dispositivo.',
+      ru: 'GifOS переводит только на английский: установите Whisper и включите в настройках «Переводить всё на английский» — субтитры и расшифровка будут на английском. Всё происходит на вашем устройстве.',
+      zh: 'GifOS 目前只能翻译成英文：安装 Whisper，然后在“设置”里勾选“全部翻译成英文”，你的字幕和文字记录就显示英文。翻译在你自己的设备上完成。',
+    },
+    q: {
+      en: [/\btranslat(e|es|ed|ion|or|ing)\b/],
+      de: [/(uebersetz|ubersetz|dolmetsch)/],
+      es: [/(traduc|traduz)/],
+      ru: [/(перевод(ит|ить|чик)?( |$)|переведет|перевести)/],
+      zh: [/翻译/],
+    },
+    k: /translat|uebersetz|traduc|перевод|翻译/,
+  },
+  {
     id: 'record',
     a: {
       en: 'Anyone can record on their own device (Alt+R). Alt+K shows captions and Alt+T the transcript, which you can download. The chat is gone when everyone leaves.',
@@ -252,7 +270,7 @@ export const TOPICS = [
       zh: '是的：开放会议不限人数免费，有主持人的会议 5 人以内免费。付费套餐（4 小时 1 美元起）可开更大的主持会议、穿透防火墙传视频等。https://gifos.app/subscription',
     },
     q: {
-      en: [/^(is|are)\b.*\bfree\b/, /\bfree\?*$/, /\bhow much\b.*\b(cost|is it|is this|pay)\b|\bhow much is (it|this|gifos)\b/, /\bwhat does (it|this|gifos) cost\b/, /\b(price|prices|pricing|cost)\b/, /^(do|does|will)\b.*\b(pay|cost|charge|subscription)\b/],
+      en: [/^(is|are)\b.*\bfree\b/, /\bfree\?*$/, /\bhow much\b.*\b(cost|is it|is this|pay)\b|\bhow much is (it|this|gifos)\b/, /\bwhat does (it|this|gifos) cost\b/, /^((what|whats|what's) (is |are )?)?(the |your )?(price|prices|pricing|cost)\b( of (it|this|gifos))?$/, /^(do|does|will)\b.*\b(pay|cost|charge|subscription)\b/],
       de: [/(kostenlos|gratis|umsonst)/, /(was|wie ?viel) kostet/, /\b(preis|preise|kosten)\b/],
       es: [/\bgratis\b|gratuit/, /cuanto (cuesta|vale)/, /\bprecios?\b/, /hay que pagar/],
       ru: [/бесплатн|платн/, /сколько (стоит|это стоит)/, /\bцен[аыу]/, /надо ли платить/],
