@@ -38,7 +38,7 @@ export function unavailable(text, names, lang = detectLang(text)) {
 export function systemText(cfg) {
   const g = (cfg.prompt.guardrails || []).map((x) => '- ' + x).join('\n');
   return [cfg.prompt.system.replace(/\{name\}/g, cfg.name), g && 'Rules:\n' + g,
-    'Never say GifOS cannot do something, or does not have it, unless a fact below says so: say you do not know.',
+    'Say yes or no only when a fact below says it, and never guess what GifOS can do or run: otherwise say you do not know and point to https://gifos.app.',
     `Answer in the language of the question, in at most ${cfg.limits.max_reply_chars} characters, plain text, no Markdown.`,
     'What you know (answer only from this; if it is not here, say you do not know):\n' + knowledgeText()].filter(Boolean).join('\n\n');
 }
