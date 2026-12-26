@@ -66,6 +66,12 @@ async function stub(t, script) {
   t.after(() => { s.closeAllConnections(); s.close(); });
   return { base_url: `http://127.0.0.1:${s.address().port}/v1`, model: 'm', seen };
 }
+// an address where nothing listens
+async function nobody() {
+  const s = http.createServer(); await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  const { port } = s.address(); await new Promise((r) => s.close(r));
+  return `http://127.0.0.1:${port}/v1`;
+}
 const sse = (o) => 'data: ' + JSON.stringify(o) + '\n\n';
 const token = (c) => sse({ choices: [{ delta: { content: c } }] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -76,19 +82,19 @@ const slowly = (parts, gap) => async (res) => {
 };
 
 test('a slow answer that keeps coming is never cut, however long it takes', async (t) => {
-  const p = await stub(t, slowly([sse({ prompt_progress: { processed: 1 } }), sse({ prompt_progress: { processed: 2 } }), token('Yes, '), token('it '), token('can.')], 150));
-  // the whole answer takes 0.75 s, well over the 0.3 s allowed without progress
-  assert.equal(await askModel({ ...p, stall_s: 0.3, connect_s: 0.3 }, [{ role: 'user', content: 'x' }]), 'Yes, it can.');
+  const p = await stub(t, slowly([sse({ prompt_progress: { processed: 1 } }), sse({ prompt_progress: { processed: 2 } }), token('Yes, '), token('it '), token('can.')], 250));
+  // the whole answer takes 1.5 s, well over the 1 s allowed without progress
+  assert.equal(await askModel({ ...p, stall_s: 1, connect_s: 1 }, [{ role: 'user', content: 'x' }]), 'Yes, it can.');
   assert.equal(p.seen[0].stream, true);
   assert.equal(p.seen[0].return_progress, true);
 });
 
 test('keep-alive comments are not progress; silence and no server are given up', async (t) => {
   const p = await stub(t, (res) => { res.writeHead(200); const i = setInterval(() => res.write(': ping\n\n'), 50); res.on('close', () => clearInterval(i)); });
-  await assert.rejects(askModel({ ...p, stall_s: 0.3 }, []), /no progress/);
+  await assert.rejects(askModel({ ...p, stall_s: 0.5 }, []), /no progress/);
   const mute = await stub(t, () => {});
   await assert.rejects(askModel({ ...mute, connect_s: 0.2 }, []), /no response/);
-  await assert.rejects(askModel({ base_url: 'http://127.0.0.1:9/v1', model: 'm' }, []), /ECONNREFUSED|bad port|fetch failed/);
+  await assert.rejects(askModel({ base_url: await nobody(), model: 'm' }, []), /ECONNREFUSED/);
 });
 
 function bot(brain, extra = {}) {
@@ -129,7 +135,7 @@ test('a quick model answers with no notice, and one person’s turns stay their 
 });
 
 test('a dead model: a true line with the nearest entry, never "I don\'t know"', async () => {
-  const b = bot({ base_url: 'http://127.0.0.1:9/v1', model: 'm' });
+  const b = bot({ base_url: await nobody(), model: 'm' });
   await b.ask('will the price go up next year for my school?');
   await b.ask('¿Puedes traducir mis palabras?', 'Ana');
   assert.ok(b.sent[0].includes(answer('free', 'en')), b.sent[0]);
