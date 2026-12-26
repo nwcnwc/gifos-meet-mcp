@@ -10,7 +10,10 @@ cannot.
 |---|---|
 | `mia.demo.bot.json`, `leo.demo.bot.json` | The demo pair: two siblings (Mia leads, Leo takes over when she is gone), an LLM brain on a local Ollama, the on-device Kokoro voice and the animated avatar. |
 | `live.bot.json` | The always-on welcome bot: no LLM (answers from the live guide text), **no voice, no avatar** (it runs on a small computer). |
-| `kit-handler.mjs` | The same brain as a guard handler, for a bot that runs as a guard (`examples/guard`). |
+| `kit-handler.mjs` | The guard handler for a bot that runs as a guard (`examples/guard`): chat answers from the guide, else from the model. |
+| `guide.mjs` | The built-in guide: the common questions, in English, German, Spanish, Russian and Chinese, answered at once. It is also all the model is told about GifOS. |
+| `responder.mjs`, `model.mjs` | What happens to a line: guide, or a streamed model answer that is never cut while it progresses (a short "coming" line after 3 s; a true line with the nearest guide entry if the model cannot answer). |
+| `check-guide.mjs` | Tells which of the guide's facts the live site no longer states. Run it after a site release. |
 
 Run the demo pair in a room of your own (each bot is one process; Ollama with `qwen2.5:7b` and `kokoro-js` installed):
 
@@ -21,3 +24,7 @@ GIFOS_BOT_LINK=https://gifos.app/meet/<your-room> npx gifos-bot leo.demo.bot.jso
 
 Copy a file to make your own bot: change the name, declaration, prompt, knowledge and link. The recipe has every
 field, and the brain, voice and avatar choices with their costs.
+
+To install the guard handler, copy `kit-handler.mjs`, `chat-gate.mjs`, `guide.mjs`, `responder.mjs` and `model.mjs`
+into the handler folder together, then restart the guard. In `bot.json`, `brain.connect_s` (10) and `brain.stall_s`
+(180) are how long a model server may stay silent; there is no limit on an answer that is progressing.

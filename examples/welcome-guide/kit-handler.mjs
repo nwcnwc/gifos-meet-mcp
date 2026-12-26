@@ -1,35 +1,23 @@
-// A guard handler that answers with the bot kit's brain (examples/welcome-guide/live.bot.json): the same prompt,
-// guardrails, limits and live knowledge as the kit bots, in chat only. Use it as a guard's "handler" when the bot runs
-// as a guard (gifos-mcp-core's Meeting Bot) instead of the kit runner.
+// A guard handler for the welcome bots (examples/guard), in chat only: common questions from the built-in guide at
+// once (guide.mjs), everything else from the model named in the bot's config (responder.mjs). The config is the bot
+// kit's (@gifos-app/agent/kit): name, prompt, guardrails, limits and brain (base_url, model, key_file, max_tokens,
+// temperature, connect_s, stall_s).
 //
 // With the guard's stage policy on, the guard calls onMessage only for the person it promoted, and only while this
-// seat is on the Stage. This file still answers whatever line it is given.
+// seat is on the Stage; other people's chat goes to the lead bot (message.open).
 //
-//   npm install @gifos-app/agent              (beside this file; a version with the kit, @gifos-app/agent/kit)
-//   GIFOS_BOT_CONFIG=/path/to/live.bot.json   (optional; default: live.bot.json next to this file)
+//   npm install @gifos-app/agent              (beside these files; a version with the kit, @gifos-app/agent/kit)
+//   GIFOS_BOT_CONFIG=/path/to/bot.json        (optional; default: live.bot.json next to this file)
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { makeGate } from './chat-gate.mjs';
-import { loadConfig, Knowledge, makeBrain, guarded, systemPrompt, namesMe } from '@gifos-app/agent/kit';
+import { loadConfig, resolveKey, clip, filterReply, namesMe } from '@gifos-app/agent/kit';
+import { makeResponder } from './responder.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cfg = loadConfig(process.env.GIFOS_BOT_CONFIG || path.join(here, 'live.bot.json'));
-const knowledge = new Knowledge(cfg.prompt.knowledge, { refreshMin: cfg.prompt.refresh_min, maxChars: cfg.prompt.max_knowledge_chars });
-const brain = guarded(makeBrain(cfg, { knowledge }), cfg);
-const gate = makeGate();
-const history = new Map();   // meeting_id -> recent turns
+const clean = (s) => clip(filterReply(s, { allowedHosts: cfg.prompt.allowed_hosts || [] }), cfg.limits.max_reply_chars);
 
-export async function onMessage(message, room) {
-  const text = String(message.text || '');
-  // Chat from anyone (message.open: a seated guest or an embed viewer, sent to the lead bot only): answer a question or a
-  // line that names the bots, at most once per 10 s and 20 a day per person. A promoted person is answered as before.
-  if (message.open) { if (!gate.allow(text, message.from, [cfg.name])) return; }
-  else if (!namesMe(cfg, text) && !(cfg.answer === 'questions' && /\?\s*$/.test(text))) return;
-  await knowledge.fresh();
-  const turns = history.get(room.meeting_id) || [];
-  const reply = await brain.reply({ system: systemPrompt(cfg, knowledge.context(text, cfg.prompt.max_knowledge_chars)), history: turns.slice(-8), text, from: message.from, fromId: message.from });
-  if (!reply) return;
-  turns.push({ role: 'user', content: `${message.from}: ${text}` }, { role: 'assistant', content: reply });
-  history.set(room.meeting_id, turns.slice(-16));
-  await room.sendChat(reply);
-}
+// No model in the config: the guide alone (the model call fails at once and says so).
+const brain = cfg.brain.provider === 'openai' ? cfg.brain : { base_url: 'http://127.0.0.1:9', model: 'none' };
+
+export const onMessage = makeResponder({ cfg: { ...cfg, brain }, key: brain === cfg.brain ? resolveKey(brain) : '', clean, namesMe });
